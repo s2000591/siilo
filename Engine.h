@@ -11,6 +11,9 @@ struct Engine {
         double phase=0, companion=0, freq=0, amp=0, goal=0, pan=0, drift=0;
     };
     Scene scene;
+    PigeonKeys pigeons;
+    int mode=0,split=60; // 0 original, 1 split, 2 split with background flock
+    uint32_t birdSeed=781;
     std::array<Voice,16> voices{};
     std::array<double,Scene::count> target=Scene::defaults, p=target;
     double fs=48000, time=0, bend=0, presence=0, bass=55, smooth=0;
@@ -25,6 +28,11 @@ struct Engine {
         smooth=1/(.045*fs);
     }
     void on(int key,double velocity) {
+        off(key); // Also release a previous assignment after moving the split.
+        if(mode && key>=split) {
+            pigeons.on(key,velocity);
+            return;
+        }
         auto* v=&voices[0];
         for(auto& x:voices) {
             if(x.key==key){ v=&x; break; }
@@ -37,6 +45,7 @@ struct Engine {
         v->drift=noise();
     }
     void off(int key=-1) {
+        pigeons.off(key);
         for(auto& v:voices) if(key<0 || key==v.key) v.goal=0;
     }
     std::array<float,2> tick() {
@@ -63,7 +72,11 @@ struct Engine {
             bass+=(root-bass)*2/fs;
         }
         presence+=(std::min(1.,energy)-presence)*12/fs;
+        scene.automatic+=smooth*((mode==1?0.:1.)-scene.automatic);
         scene.environment(p,fs,time,bass,noise(),noise(),l,r,presence);
+        // Separate noise stream so that playing the bird never reseeds the grain layer.
+        birdSeed=1664525u*birdSeed+1013904223u;
+        pigeons.render(fs,bend,p[6],double(birdSeed)/2147483648.-1,l,r);
         scene.space(l,r,fs,p);
         return {float(.88*std::tanh(.25*l)),float(.88*std::tanh(.25*r))};
     }

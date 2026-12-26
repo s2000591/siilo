@@ -3,6 +3,8 @@
 
 class Instrument final : public juce::AudioProcessor {
     Engine engine;
+    juce::AudioParameterChoice* mode=nullptr;
+    juce::AudioParameterInt* split=nullptr;
     std::array<juce::AudioParameterFloat*,Scene::count> controls{};
 public:
     Instrument():AudioProcessor(BusesProperties().withOutput("Out",juce::AudioChannelSet::stereo(),true)) {
@@ -11,6 +13,10 @@ public:
                 Scene::names[i],0.f,1.f,float(Scene::defaults[i]));
             addParameter(controls[i]);
         }
+        addParameter(mode=new juce::AudioParameterChoice(juce::ParameterID{"Keyboard",1},
+            "Keyboard",juce::StringArray{"Original","Split","Split + flock"},0));
+        addParameter(split=new juce::AudioParameterInt(juce::ParameterID{"SplitNote",1},
+            "First pigeon MIDI note",1,127,60));
     }
     const juce::String getName() const override { return JucePlugin_Name; }
     void prepareToPlay(double fs,int) override { engine.prepare(fs); }
@@ -21,6 +27,8 @@ public:
     void processBlock(juce::AudioBuffer<float>& out,juce::MidiBuffer& midi) override {
         juce::ScopedNoDenormals guard;
         for(int i=0;i<Scene::count;i++) engine.target[i]=controls[i]->get();
+        engine.mode=mode->getIndex();
+        engine.split=split->get();
         int pos=0;
         auto fill=[&](int end) {
             for(;pos<end;pos++) {
@@ -34,6 +42,8 @@ public:
             if(m.isNoteOn()) engine.on(m.getNoteNumber(),m.getFloatVelocity());
             else if(m.isNoteOff()) engine.off(m.getNoteNumber());
             else if(m.isAllNotesOff() || m.isAllSoundOff()) engine.off();
+            else if(m.isController() && m.getControllerNumber()==1)
+                engine.pigeons.wheel=m.getControllerValue()/127.;
             else if(m.isPitchWheel()) engine.bend=(m.getPitchWheelValue()-8192)/4096.;
         }
         fill(out.getNumSamples());
@@ -53,11 +63,16 @@ public:
     void getStateInformation(juce::MemoryBlock& block) override {
         juce::MemoryOutputStream stream(block,false);
         for(auto* c:controls) stream.writeFloat(c->get());
+        stream.writeInt(mode->getIndex());
+        stream.writeInt(split->get());
     }
     void setStateInformation(const void* data,int bytes) override {
-        if(bytes!=4*Scene::count) return;
+        constexpr int oldSize=4*Scene::count;
+        if(bytes!=oldSize && bytes!=oldSize+8) return;
         juce::MemoryInputStream stream(data,size_t(bytes),false);
         for(auto* c:controls) c->setValueNotifyingHost(stream.readFloat());
+        *mode=bytes==oldSize?0:juce::jlimit(0,2,stream.readInt());
+        *split=bytes==oldSize?60:juce::jlimit(1,127,stream.readInt());
     }
 };
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter(){return new Instrument;}

@@ -1,11 +1,12 @@
 #pragma once
-#include "Space.h"
+#include "Pigeon.h"
 struct Scene {
     static constexpr int count=9;
     inline static constexpr const char* names[]={"Concrete","Grain","Wind","Fill","Bloom",
         "Conveyor","Pigeons","Wings","Echo"};
     inline static constexpr std::array<double,count> defaults={.63,.65,.56,.27,.68,.26,.81,.69,.78};
     Space walls;
+    double automatic=1;
     struct Bird {
         double next,base,pan,phase=0,flight=0;
         void sing(double t,double fs,double n,double m,double launch,double& l,double& r,
@@ -31,7 +32,7 @@ struct Scene {
             phase=std::fmod(phase+tau*f/fs,tau);
             double trill=.85+.15*std::sin(tau*24*t);
             double sound=coo*(k==1?.44:.24)*env*env*trill*
-                (std::sin(phase+.21*std::sin(phase*2))+.28*std::sin(2*phase)+.035*n);
+                (pigeonTone(phase,1,n));
             l+=sound*(1-pan); r+=sound*(1+pan);
         }
     };
@@ -65,7 +66,7 @@ struct Scene {
         double falling=p[1]*grain*(.29*n+.22*std::sin(12*rotor));
         double x=drive+gust*p[2]*wind*.43;
         double a=x+falling*(1-scatter),b=x+falling*(1+scatter);
-        for(int i=0;i<3;i++) birds[i].sing(t,fs,wind,m,launch+.18*i,a,b,p[6],p[7]);
+        for(int i=0;i<3;i++) birds[i].sing(t,fs,wind,m,launch+.18*i,a,b,p[6]*automatic,p[7]*automatic);
         l+=a*env; r+=b*env;
     }
     void space(double& l,double& r,double fs,const auto& p) {
