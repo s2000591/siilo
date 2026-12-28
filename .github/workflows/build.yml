@@ -1,0 +1,35 @@
+# Moottorin tarkistus ja Windows-käännös. Paketti Siilo-Windows haetaan koneelle skriptillä hae-vst.ps1.
+name: Build
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: g++ -O3 -std=c++20 test.cpp -o test-engine && ./test-engine
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -B build -A x64
+      - run: cmake --build build --config Release --parallel --target Siilo_VST3 Siilo_Standalone
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item -Recurse build/Siilo_artefacts/Release/VST3/Siilo.vst3 dist/
+          Copy-Item build/Siilo_artefacts/Release/Standalone/Siilo.exe dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Siilo-Windows
+          path: dist/
+          if-no-files-found: error
